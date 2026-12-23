@@ -2,66 +2,16 @@
 import sys
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('dropflow.png', '.'), ('dropflow3.png', '.')]
-binaries = []
-hiddenimports = [ 'pytesseract', 'arabic_reshaper', 'bidi.algorithm', 'media_converter', 'office_converter', 'i18n', 'appearance', 'app_update']
-hiddenimports += ['pystray._win32', 'win32com.client'] if sys.platform == 'win32' else ['pystray._xorg', 'pystray._appindicator', 'pystray._gtk', 'pynput.keyboard._xorg']
+datas, binaries = [('dropflow.png', '.')], []
+hiddenimports = ['selftest', 'compress_preview', 'segno', 'pytesseract', 'arabic_reshaper', 'bidi.algorithm', 'PySide6.QtSvg', 'PySide6.QtNetwork']
+hiddenimports += ['win32com.client', 'pythoncom'] if sys.platform == 'win32' else []
+for package in ('imageio_ffmpeg', 'pymupdf', 'pptx', 'openpyxl', 'docx', 'reportlab'):
+    d, b, h = collect_all(package)
+    datas += d; binaries += b; hiddenimports += h
 
-tmp_ret = collect_all('tkinterdnd2')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('imageio_ffmpeg')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('pymupdf')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('pptx')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('openpyxl')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('docx')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('reportlab')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-
-
-a = Analysis(
-    ['DropFlow.pyw'],
-    pathex=[],
-    binaries=binaries,
-    datas=datas,
-    hiddenimports=hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=['pillow_heif', '_pillow_heif'],
-    noarchive=False,
-    optimize=0,
-)
+a = Analysis(['DropFlow.pyw'], pathex=['.'], binaries=binaries, datas=datas, hiddenimports=hiddenimports,
+             excludes=['pillow_heif', '_pillow_heif', 'tkinter', 'pkg_resources', 'setuptools', 'PySide6.QtQml', 'PySide6.QtQuick', 'PySide6.QtPdf'])
 pyz = PYZ(a.pure)
-
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name='DropFlow',
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-    icon=['shell/package/Assets/DropFlow.ico'] if sys.platform == 'win32' else None,
-)
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name='DropFlow',
-)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='DropFlow', console=False, upx=False,
+          icon='dropflow.ico' if sys.platform == 'win32' else None)
+coll = COLLECT(exe, a.binaries, a.datas, name='DropFlow', upx=False)

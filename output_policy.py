@@ -27,7 +27,7 @@ def render_name(pattern, source, action, index):
     if (not name.strip() or name != name.rstrip(" .") or len(name) > 220
             or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
             or name.split(".")[0].upper() in RESERVED):
-        raise ValueError("The filename is not valid on Windows. Do not include folders or an extension.")
+        raise ValueError("The filename contains unsupported characters. Do not include folders or an extension.")
     return name
 
 def unique_path(path, is_dir=False):

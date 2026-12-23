@@ -1,5 +1,5 @@
-﻿pystray
-tkinterdnd2
+PySide6-Essentials>=6.7
+segno>=1.6
 Pillow>=11.1
 PyMuPDF>=1.26,<2
 python-docx
@@ -14,6 +14,3 @@ imageio-ffmpeg
 # pywin32
 # Optional: RAR extraction support
 # rarfile
-
-
-

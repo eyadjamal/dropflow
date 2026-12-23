@@ -31,8 +31,8 @@ THEME_LABELS = {
 
 THEMES = {
     "midnight": dict(
-        bg="#15202c", fg="#f2f6fa", accent="#8bd5ee", accent_hi="#b5eafa",
-        surface="#203040", hover="#33495b", subtle="#b0bfce",
+        bg="#11131c", fg="#eef0f7", accent="#b5a0ff", accent_hi="#d2c4ff",
+        surface="#1b1e2b", hover="#30364a", subtle="#a1a9be",
         green="#a6e3a1", red="#f38ba8"),
     "slate": dict(
         bg="#111827", fg="#e5e7eb", accent="#38bdf8", accent_hi="#7dd3fc",

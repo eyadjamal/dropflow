@@ -1,8 +1,8 @@
 __pycache__/
 *.py[cod]
 .venv/
-build*/
-dist*/
-shell/installer/output*/
+build/
+dist/
+release/
 *.log
-DropFlow-*-Linux-*.tar.gz
+build-log.txt

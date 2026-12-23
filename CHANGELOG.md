@@ -1,5 +1,31 @@
 # Changelog
 
+## 4.0.0
+
+Changes since 3.4.0.
+
+### New
+
+- New PySide6 interface: one window, plain-language actions, quality choices and a "More options" section.
+- Phone page: scan a QR code to download files on a phone, or send photos and files from the phone to the computer.
+- Before/after preview with real sizes when compressing PDFs and images.
+- Nine themes: System, Glass, Midnight, Light, Ocean, Forest, Rose, Sepia and High contrast.
+- Full right-to-left Arabic layout, and an Arabic installer.
+
+### Improved
+
+- Files that need no change in a mixed selection are skipped instead of reported as failed.
+- Files dropped during a running job show a clear message.
+- The installer replaces older versions, keeps settings and lists DropFlow only once in the installed apps.
+- The conversion engine is separate from the interface, with new tests for every conversion menu.
+- FFmpeg and Qt license texts are included with the app.
+
+### Changed
+
+- The floating quick drop zone is gone. The shortcut now opens the main window.
+- Custom accent colors and the Slate theme are no longer offered in Settings.
+- Linux runs from source in this version. The packaged Linux app remains in 3.4.0.
+
 ## 3.4.0
 
 - Refreshed Windows workspace colors, pointer lighting and opening transition.

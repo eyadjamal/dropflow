@@ -51,9 +51,10 @@ def execute(action, items, options, ctx, emit, cancelled_type):
             for item in group:
                 item.status = "Cancelled"
         except Exception as exc:
+            skipped = getattr(exc, "skip", False) and len(items) > 1
             for item in group:
-                item.status = "Failed"
-                item.error = str(exc) or type(exc).__name__
+                item.status = "Unchanged" if skipped else "Failed"
+                item.error = "" if skipped else str(exc) or type(exc).__name__
         for item in group:
             emit(item)
     return items
