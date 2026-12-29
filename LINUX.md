@@ -1,6 +1,6 @@
 # DropFlow on Linux
 
-Version 4.0.0 is packaged for Windows only. On Linux you can run it from source. The packaged Linux app is still available in the [3.4.0 release](https://github.com/eyadjamal/dropflow/releases/tag/v3.4.0).
+Version 4 is packaged for Windows only. On Linux you can run it from source. The packaged Linux app is still available in the [3.4.0 release](https://github.com/eyadjamal/dropflow/releases/tag/v3.4.0).
 
 You need a graphical desktop and Python 3.10 or newer. On Debian or Ubuntu:
 

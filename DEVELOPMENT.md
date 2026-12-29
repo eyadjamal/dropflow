@@ -31,4 +31,4 @@ Conversions run on a worker thread and reach the interface through Qt signals. A
 1. Install Python 3.12 and Inno Setup 6.
 2. Set the version in `engine.py`, `build.ps1` and `installer/DropFlow-Setup.iss`.
 3. Double-click `build-release.bat`. It runs the tests, builds and checks the app, and fills the `release` folder. If only the installer step needs repeating, use `build-installer.bat`.
-4. Create a GitHub release with a tag such as `v4.0.0` and attach the files from `release`. The app's update check reads the latest release tag.
+4. Create a GitHub release with a tag such as `v4.0.1` and attach the files from `release`. The app's update check reads the latest release tag.

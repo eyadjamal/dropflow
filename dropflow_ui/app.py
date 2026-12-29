@@ -42,7 +42,9 @@ def forward(message):
 
 class App(QObject):
     hotkey_pressed = Signal()
-    update_found = Signal(str)
+    update_checked = Signal(object, str)
+    update_progress = Signal(int)
+    update_downloaded = Signal(str, str)
 
     def __init__(self, qt):
         super().__init__()
@@ -51,11 +53,19 @@ class App(QObject):
         i18n.set_language(self.cfg.get("language", "en"))
         self.window = self.tray = self.hotkey = None
         self.quitting = self.hinted = False
-        self.new_version = ""
-        self.picture = QIcon(str(Path(__file__).resolve().parents[1] / "dropflow.png"))
+        self.update, self.update_state, self.update_dismissed = None, "", ""
+        self.checking = False
+        # The simplified drawing stays readable in the tray and taskbar.
+        self.picture = QIcon()
+        for name in ("dropflow-small.png", "dropflow.png"):
+            self.picture.addFile(str(Path(__file__).resolve().parents[1] / name))
         qt.setWindowIcon(self.picture)
         self.hotkey_pressed.connect(self.toggle)
-        self.update_found.connect(self._update_found)
+        self.update_checked.connect(self._update_checked)
+        self.update_progress.connect(self._update_progress)
+        self.update_downloaded.connect(self._update_downloaded)
+        self.update_timer = QTimer(self, interval=60 * 60 * 1000)  # DropFlow can stay in the tray for weeks
+        self.update_timer.timeout.connect(self.check_updates)
 
     def save(self):
         engine.save_config(self.cfg)
@@ -64,8 +74,7 @@ class App(QObject):
     def make_window(self):
         self.qt.setLayoutDirection(Qt.RightToLeft if i18n.is_rtl() else Qt.LeftToRight)
         self.window = MainWindow(self)
-        if self.new_version:
-            self.window.settings.show_update(self.new_version)
+        self.window.show_update()
         return self.window
 
     def rebuild(self):
@@ -155,6 +164,7 @@ class App(QObject):
             return
         self.tray = QSystemTrayIcon(self.picture, self)
         self.tray.setToolTip("DropFlow")
+        self.tray.messageClicked.connect(self.show_window)
         self.tray.activated.connect(lambda why: self.toggle() if why == QSystemTrayIcon.Trigger else None)
         self._tray_menu()
         self.tray.show()
@@ -180,25 +190,78 @@ class App(QObject):
     def set_hotkey(self, text):
         return self.hotkey.register(text) if self.hotkey else (False, "The hotkey engine is not running.")
 
-    def check_updates(self):
+    def check_updates(self, asked=False):
+        """Daily by itself, or at once when the user asks."""
         now = time.time()
-        if not self.cfg.get("check_updates") or not app_update.should_check(self.cfg.get("last_update_check", 0), now):
+        due = self.cfg.get("check_updates") and app_update.should_check(self.cfg.get("last_update_check", 0), now)
+        if self.checking or self.update_state == "downloading" or not (asked or due):
             return
-        self.cfg["last_update_check"] = now
-        self.save()
+        self.checking = True
 
         def work():
             try:
-                info = app_update.check_latest(engine.APP_VERSION)
-                if info:
-                    self.update_found.emit(info.version)
+                info, error = app_update.check_latest(engine.APP_VERSION), ""
             except Exception:
                 engine.log.info("Update check unavailable")
+                info, error = None, "offline"
+            self.update_checked.emit(info, error)
         threading.Thread(target=work, daemon=True).start()
 
-    def _update_found(self, version):
-        self.new_version = version
-        self.window.settings.show_update(version)
+    def _update_checked(self, info, error):
+        self.checking = False
+        if error:
+            self.window.settings.show_check("Could not check for updates. Try again later.")
+            return
+        self.cfg["last_update_check"] = time.time()
+        self.save()
+        self.window.settings.show_check("" if info else "You have the latest version.")
+        if info:
+            fresh = self.update is None or self.update.version != info.version
+            self.update, self.update_state = info, ""
+            self.window.show_update()
+            if fresh and self.tray and self.tray.isVisible() and not self.window.isActiveWindow():
+                self.tray.showMessage("DropFlow", tr("Version {v} is available").replace("{v}", info.version), self.picture, 8000)
+
+    def can_install_update(self):
+        return bool(self.update and self.update.installer and app_update.can_install())
+
+    def install_update(self):
+        if not self.can_install_update():
+            engine.open_url(self.update.url)  # portable and source copies are replaced by hand
+            return
+        if self.window.job is not None:
+            self.window.tell(tr("Finish or cancel the current job first."))
+            return
+        if self.update_state == "downloading":
+            return
+        info, self.update_state = self.update, "downloading"
+        self.window.show_update()
+
+        def work():
+            try:
+                path, error = str(app_update.download(info, self.update_progress.emit)), ""
+            except Exception as exc:
+                engine.log.exception("Update download failed")
+                path, error = "", str(exc) or type(exc).__name__
+            self.update_downloaded.emit(path, error)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_progress(self, percent):
+        self.window.update_bar.setValue(percent)
+
+    def _update_downloaded(self, path, error):
+        self.update_state = "failed" if error else "ready"
+        if not error and self.window.job is None:
+            try:
+                app_update.start_installer(path, self.update)
+                self.quit()
+                return
+            except Exception as exc:
+                engine.log.exception("Update could not start: %s", exc)
+                self.update_state = "failed"
+        elif not error:
+            self.update_state = ""  # a job started meanwhile; ask again later
+        self.window.show_update()
 
     def listen(self):
         QLocalServer.removeServer(CHANNEL)
@@ -264,5 +327,7 @@ def main(argv=None):
         app.show_window()
     if request["paths"]:
         app.window.open_paths(request["paths"])
+    app_update.clean_downloads()
+    app.update_timer.start()
     QTimer.singleShot(3000, app.check_updates)
     return qt.exec()

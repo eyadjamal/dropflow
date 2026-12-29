@@ -4,7 +4,7 @@
 
 اسحب الملفات، اختر ما تريد، وانتهى الأمر. حوّل المستندات والصور والفيديو، ونظّم ملفات PDF، وانقل الملفات من الهاتف وإليه. كل شيء يعمل على حاسوبك.
 
-**[تنزيل برنامج التثبيت لويندوز](https://github.com/eyadjamal/dropflow/releases/download/v4.0.0/DropFlow-Setup-4.0.0.exe)** · [النسخة المحمولة](https://github.com/eyadjamal/dropflow/releases/download/v4.0.0/DropFlow-4.0.0-Windows-Portable.zip) · [English](README.md)
+**[تنزيل برنامج التثبيت لويندوز](https://github.com/eyadjamal/dropflow/releases/download/v4.0.1/DropFlow-Setup-4.0.1.exe)** · [النسخة المحمولة](https://github.com/eyadjamal/dropflow/releases/download/v4.0.1/DropFlow-4.0.1-Windows-Portable.zip) · [English](README.md)
 
 ![واجهة DropFlow بالعربية](screenshots/arabic.png)
 

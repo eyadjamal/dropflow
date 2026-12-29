@@ -61,7 +61,7 @@ except Exception as _exc:
     _OFFICE_IMPORT_ERROR = str(_exc)
 
 APP_NAME = "DropFlow"
-APP_VERSION = "4.0.0"
+APP_VERSION = "4.0.1"
 SUFFIX = "_dropflow"
 DEFAULT_HOTKEY = "ctrl+shift+d"
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
@@ -119,7 +119,7 @@ def load_config() -> dict:
            "language": "en", "remember_position": True, "window_x": None,
            "window_y": None, "check_updates": True, "last_update_check": 0,
            "explorer_menu": False, "theme": "midnight", "accent": "",
-           "reduce_motion": False, "favorite_actions": [], "action_usage": {}, "saved_presets": [], "output_defaults": {}, "recent_activity": [], "remember_recent": True, "workspace_seen": False}
+           "reduce_motion": False, "stay_on_top": False, "favorite_actions": [], "action_usage": {}, "saved_presets": [], "output_defaults": {}, "recent_activity": [], "remember_recent": True, "workspace_seen": False}
     try:
         data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         if isinstance(data, dict):
@@ -151,6 +151,7 @@ def load_config() -> dict:
             if isinstance(accent, str) and accent.strip():
                 cfg["accent"] = accent.strip()
             cfg["reduce_motion"] = bool(data.get("reduce_motion", False))
+            cfg["stay_on_top"] = data.get("stay_on_top") is True
             cfg["saved_presets"] = load_presets(data.get("saved_presets", []))
             defaults = data.get("output_defaults", {})
             if isinstance(defaults, dict):

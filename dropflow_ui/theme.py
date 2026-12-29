@@ -4,7 +4,7 @@ import sys
 from functools import lru_cache
 
 from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap, QRadialGradient
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QLinearGradient, QPainter, QPixmap, QRadialGradient
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
@@ -181,6 +181,23 @@ class Backdrop(QWidget):
             glow.setColorAt(0, color)
             glow.setColorAt(1, QColor(color.red(), color.green(), color.blue(), 0))
             painter.fillRect(area, glow)
+
+
+def keep_on_top(window, on):
+    """Hold the window above other programs, or release it, without closing it."""
+    if QGuiApplication.platformName() == "windows":
+        # Qt would recreate the window here, which flickers and drops the glass effect.
+        place = ctypes.WinDLL("user32", use_last_error=True).SetWindowPos
+        place.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+        topmost, normal = -1, -2
+        keep_size_place_and_focus = 0x0001 | 0x0002 | 0x0010
+        if not place(int(window.winId()), topmost if on else normal, 0, 0, 0, 0, keep_size_place_and_focus):
+            raise ctypes.WinError(ctypes.get_last_error())
+    elif bool(window.windowFlags() & Qt.WindowStaysOnTopHint) != on:
+        visible = window.isVisible()
+        window.setWindowFlag(Qt.WindowStaysOnTopHint, on)
+        if visible:
+            window.show()
 
 
 def dress_window(window, dark, glass):

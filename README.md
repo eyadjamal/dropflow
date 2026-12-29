@@ -3,10 +3,10 @@
 <p align="center">Drop files, pick what you want, done.<br>Convert documents, images and video, organize PDFs, and move files to and from your phone. Everything runs on your computer.</p>
 
 <p align="center">
-<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.0.0/DropFlow-Setup-4.0.0.exe"><img src="https://img.shields.io/badge/Download_for_Windows-Installer-5944d6?style=for-the-badge" alt="Download for Windows"></a>
+<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.0.1/DropFlow-Setup-4.0.1.exe"><img src="https://img.shields.io/badge/Download_for_Windows-Installer-5944d6?style=for-the-badge" alt="Download for Windows"></a>
 </p>
 <p align="center">
-<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.0.0/DropFlow-4.0.0-Windows-Portable.zip">Portable ZIP</a> · <a href="https://github.com/eyadjamal/dropflow/releases/tag/v4.0.0">Release notes</a> · <a href="LINUX.md">Linux</a> · <a href="README.ar.md">العربية</a>
+<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.0.1/DropFlow-4.0.1-Windows-Portable.zip">Portable ZIP</a> · <a href="https://github.com/eyadjamal/dropflow/releases/tag/v4.0.1">Release notes</a> · <a href="LINUX.md">Linux</a> · <a href="README.ar.md">العربية</a>
 </p>
 
 ![Choosing an action for a PDF](screenshots/actions.png)
@@ -50,7 +50,7 @@ Your originals are never changed, and existing files are never overwritten. HEIC
 
 You need 64-bit Windows 10 (version 1809 or newer) or Windows 11.
 
-- **Installer:** run `DropFlow-Setup-4.0.0.exe`. It installs for your user only, replaces an older DropFlow and keeps your settings.
+- **Installer:** run `DropFlow-Setup-4.0.1.exe`. It installs for your user only, replaces an older DropFlow and keeps your settings.
 - **Portable:** extract the whole ZIP into a short path such as `C:\DropFlow`, then run `DropFlow.exe`. Keep the `_internal` folder next to it.
 
 DropFlow is not signed yet, so Windows SmartScreen may show a warning. You can compare your download with `SHA256SUMS.txt` on the release page.
@@ -75,6 +75,6 @@ On Windows, install Python 3.12 and double-click `run-from-source.bat`. For Linu
 
 ## Privacy and license
 
-Files are processed on your computer. There is no account, upload or telemetry. The optional update check contacts the GitHub releases API. Recent jobs store file locations only, and you can clear them or turn them off.
+Files are processed on your computer. There is no account, upload or telemetry. The optional daily update check contacts the GitHub releases API, and an update is downloaded only when you press **Update now**. Recent jobs store file locations only, and you can clear them or turn them off.
 
 [AGPL-3.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.txt)

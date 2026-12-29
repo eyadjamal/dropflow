@@ -59,6 +59,22 @@ def run():
             action = engine.Action("Compress image", engine.act_compress_image)
             assert make_sample(action, folder / "a.png", 40, context).before
 
+        def on_top():
+            """Ask Windows itself whether the setting reached a real window."""
+            import ctypes
+            from PySide6.QtWidgets import QApplication, QWidget
+            from dropflow_ui.theme import keep_on_top
+            qt = QApplication.instance() or QApplication([])
+            if qt.platformName() != "windows":
+                return "skipped, no real window"
+            window = QWidget()
+            style = ctypes.WinDLL("user32").GetWindowLongW
+            style.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            for wanted in (True, False):
+                keep_on_top(window, wanted)
+                assert bool(style(int(window.winId()), -20) & 0x8) == wanted
+            window.deleteLater()
+
         def ffmpeg():
             assert engine._run_hidden([engine._find_ffmpeg(), "-version"]).returncode == 0
 
@@ -66,6 +82,8 @@ def run():
         check("send to phone", phone)
         check("receive from phone", receive)
         check("compression preview", preview)
+        if sys.platform == "win32":
+            check("stay on top", on_top)
         check("FFmpeg", ffmpeg)
     text = "\n".join(lines)
     engine.DATA_DIR.mkdir(parents=True, exist_ok=True)

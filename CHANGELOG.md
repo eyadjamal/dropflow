@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.1
+
+- New app icon, with a simplified version for the taskbar and tray.
+- One-click updates: DropFlow checks once a day, tells you about a new version and installs it when you agree.
+- New setting: keep DropFlow on top of other windows.
+
 ## 4.0.0
 
 Changes since 3.4.0.

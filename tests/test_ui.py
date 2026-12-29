@@ -8,7 +8,7 @@ from unittest import mock
 from helpers import engine, make_image, make_pdf, new_app, pymupdf, qt, spin
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QKeySequence
-from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QPushButton
+from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QLineEdit, QPushButton
 
 from dropflow_ui import settings_page, theme
 from dropflow_ui.organizer import OrganizerPage
@@ -233,8 +233,23 @@ class UiTests(unittest.TestCase):
         self.assertIn("ماذا تريد أن تفعل؟", texts(self.win.flow))
 
     def test_app_icon_is_the_square_logo(self):
-        size = self.app.picture.availableSizes()[0]
-        self.assertEqual((size.width(), size.height()), (256, 256))
+        sizes = {(s.width(), s.height()) for s in self.app.picture.availableSizes()}
+        self.assertEqual(sizes, {(64, 64), (256, 256)})
+
+    def test_stay_on_top_applies_at_once_and_is_remembered(self):
+        text = "Keep DropFlow on top of other windows"
+        box = next(b for b in self.win.settings.findChildren(QCheckBox) if b.text() == text)
+        self.assertFalse(box.isChecked())
+        with mock.patch("dropflow_ui.theme.keep_on_top") as keep:
+            box.click()
+            keep.assert_called_once_with(self.win, True)
+            self.assertTrue(engine.load_config()["stay_on_top"])
+            self.app._rebuild()  # a new theme or language must keep it
+            self.assertEqual(keep.call_args[0], (self.win, True))
+        theme.keep_on_top(self.win, True)
+        self.assertTrue(self.win.isVisible())
+        theme.keep_on_top(self.win, False)
+        self.assertTrue(self.win.isVisible())
 
     def test_shortcut_text(self):
         for text, expected in (("Ctrl+Shift+D", "ctrl+shift+d"), ("Ctrl+Alt+Space", "ctrl+alt+space"), ("Meta+PgUp", "win+pageup"), ("Ctrl+,", "ctrl+comma")):

@@ -1,6 +1,6 @@
 ﻿; Per-user installer for DropFlow 4. Build it with build.ps1.
 #define AppName "DropFlow"
-#define AppVersion "4.0.0"
+#define AppVersion "4.0.1"
 #define AppExe "DropFlow.exe"
 ; build.ps1 passes a short temporary folder here.
 #ifndef AppSource
@@ -68,11 +68,18 @@ Root: HKCU; Subkey: "Software\Classes\Directory\shell\DropFlow\command"; ValueTy
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,DropFlow}"; Flags: nowait postinstall skipifsilent
+; An update started from inside DropFlow opens the new version again.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: StartedByUpdate
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "CloseDropFlow"
 
 [Code]
+function StartedByUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;

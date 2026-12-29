@@ -70,6 +70,8 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         holder = QVBoxLayout()
         holder.setContentsMargins(30, 26, 26, 22)
+        holder.setSpacing(16)
+        holder.addWidget(self._update_banner())
         holder.addWidget(self.stack)
         outer.addLayout(holder, 1)
         self.home, self.recent = self._home(), Page()
@@ -84,6 +86,46 @@ class MainWindow(QMainWindow):
         dark = theme.appearance._luminance(self.tokens["bg"]) < .3
         self.root.live = theme.dress_window(self, dark, self.theme_name == "glass")
         self.root.update()
+        try:
+            self.set_on_top(bool(self.cfg.get("stay_on_top")))
+        except OSError:
+            engine.log.exception("Could not keep the window on top")
+
+    def set_on_top(self, on):
+        theme.keep_on_top(self, on)
+
+    # ----- updates -------------------------------------------------------- #
+    def _update_banner(self):
+        self.update_text, self.update_bar = label("", "h2"), QProgressBar()
+        self.update_bar.setTextVisible(False)
+        self.update_bar.setMaximumWidth(220)
+        self.update_news = button(tr("What's new"), lambda: engine.open_url(self.app.update.url), "quiet")
+        self.update_later = button(tr("Later"), self._later, "quiet")
+        self.update_go = button("", self.app.install_update, "primary")
+        line = row(self.update_text, self.update_bar, self.update_news, self.update_later, self.update_go)
+        grow(line, 0)
+        self.update_banner = card(line)
+        self.update_banner.layout().setContentsMargins(16, 10, 12, 10)
+        self.update_banner.hide()
+        return self.update_banner
+
+    def _later(self):
+        self.app.update_dismissed = self.app.update.version
+        self.show_update()
+
+    def show_update(self):
+        info, state = self.app.update, self.app.update_state
+        self.update_banner.setVisible(bool(info) and info.version != self.app.update_dismissed)
+        if not info:
+            return
+        self.settings.show_available(info.version)
+        text = {"downloading": "Downloading the update…", "failed": "The update could not be downloaded."}.get(state, "Version {v} is available")
+        self.update_text.setText(tr(text).replace("{v}", info.version))
+        busy = state == "downloading"
+        self.update_bar.setVisible(busy)
+        for item in (self.update_news, self.update_later, self.update_go):
+            item.setVisible(not busy)
+        self.update_go.setText(tr("Try again" if state == "failed" else "Update now" if self.app.can_install_update() else "Download"))
 
     # ----- navigation ----------------------------------------------------- #
     def _sidebar(self):

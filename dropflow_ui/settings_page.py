@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QButtonGroup, QCheckBox, QComboBox, QGridLayout, QKeySequenceEdit, QLineEdit, QVBoxLayout, QWidget
 from PySide6.QtGui import QKeySequence
 
+import app_update
 import engine
 import i18n
 from i18n import tr
@@ -95,6 +96,7 @@ class SettingsPage(QWidget):
         self.keys = keys
         scroll.body.addWidget(card(
             label(tr("General"), "h2"), row(label(tr("Open DropFlow with")), keys, spacing=14), self.message,
+            self._check("Keep DropFlow on top of other windows", "stay_on_top", window.set_on_top),
             self._check("Start with the computer", "autostart", engine.set_autostart),
             self._check("Show “Send to DropFlow” when I right-click a file", "explorer_menu", engine.set_explorer_menu),
             self._check("Remember recent jobs on this computer", "remember_recent"),
@@ -117,9 +119,12 @@ class SettingsPage(QWidget):
         langs.setMaximumWidth(200)
         langs.editingFinished.connect(lambda: self._save("ocr_langs", langs.text().strip() or "ara+eng"))
         scroll.body.addWidget(card(label(tr("Helper programs"), "h2"), *rows, row(label(tr("Text recognition languages")), langs, spacing=14)))
-        self.update_note = label("", "good")
-        self.update_note.hide()
-        scroll.body.addLayout(row(label(f"DropFlow {engine.APP_VERSION} · AGPL-3.0", "small"), self.update_note, spacing=14))
+        self.update_note = label("", "muted")
+        self.check_now = button(tr("Check for updates"), self._check_now)
+        self.install = button(tr("Update now" if app_update.can_install() else "Download"), self.app.install_update, "primary")
+        self.install.hide()
+        scroll.body.addWidget(card(row(label(f"DropFlow {engine.APP_VERSION}", "h2"), self.update_note, None, self.check_now, self.install, spacing=14)))
+        scroll.body.addWidget(label("AGPL-3.0", "small"))
         scroll.body.addStretch(1)
 
     def showEvent(self, event):
@@ -197,6 +202,14 @@ class SettingsPage(QWidget):
         self.app.save()
         self.app.rebuild()
 
-    def show_update(self, version):
+    def _check_now(self):
+        self.show_check("Checking…")
+        self.app.check_updates(asked=True)
+
+    def show_check(self, text):
+        self.update_note.setText(tr(text) if text else "")
+
+    def show_available(self, version):
         self.update_note.setText(tr("Version {v} is available").replace("{v}", version))
-        self.update_note.show()
+        self.check_now.hide()
+        self.install.show()
