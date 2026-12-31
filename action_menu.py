@@ -1,11 +1,14 @@
 """Pure action metadata and menu ranking; no Tk dependencies."""
-CATEGORIES = ("Convert", "PDF Tools", "Extract", "Archive")
+CATEGORIES = ("Convert", "PDF Tools", "Edit", "Extract", "Archive")
 
 ALIASES = {
     "compress": "small smaller shrink reduce size optimize ضغط تصغير",
     "merge": "combine join جمع دمج",
     "organize": "reorder rearrange rotate sort ترتيب تدوير",
     "extract": "unpack unzip export استخراج",
+    "watermark": "stamp logo text draft confidential علامة ختم مسودة سري",
+    "rename": "name number names batch تسمية اسم ترقيم",
+    "act_scan": "camera phone photo paper crop ورقة كاميرا تصوير",
     "ocr": "scan scanned recognize searchable مسح نص",
     "jpg": "jpeg picture photo صورة",
     "png": "picture photo صورة",
@@ -36,9 +39,11 @@ def category(action):
     name = getattr(action.func, "__name__", "")
     if name in {"act_zip", "act_extract_zip", "act_extract_rar", "act_extract_archive"}:
         return "Archive"
+    if name in {"act_watermark", "act_rename"}:
+        return "Edit"
     if name in {"act_extract_pages", "act_extract_audio", "act_ocr", "act_ocr_pdf", "act_docx_to_txt"}:
         return "Extract"
-    if name in {"act_organize_pdf", "act_merge_pdfs", "act_compress_pdfs", "act_split_pdf", "act_split_ranges", "act_ocr_pdf_to_pdf"}:
+    if name in {"act_organize_pdf", "act_merge_pdfs", "act_everything_to_pdf", "act_compress_pdfs", "act_split_pdf", "act_split_ranges", "act_ocr_pdf_to_pdf"}:
         return "PDF Tools"
     return "Convert"
 

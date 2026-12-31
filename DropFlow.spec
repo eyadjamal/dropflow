@@ -3,7 +3,7 @@ import sys
 from PyInstaller.utils.hooks import collect_all
 
 datas, binaries = [('dropflow.png', '.'), ('dropflow-small.png', '.')], []
-hiddenimports = ['selftest', 'compress_preview', 'segno', 'pytesseract', 'arabic_reshaper', 'bidi.algorithm', 'PySide6.QtSvg', 'PySide6.QtNetwork']
+hiddenimports = ['selftest', 'watermark', 'rename_files', 'paper_scan', 'compress_preview', 'segno', 'pytesseract', 'arabic_reshaper', 'bidi.algorithm', 'PySide6.QtSvg', 'PySide6.QtNetwork']
 hiddenimports += ['win32com.client', 'pythoncom'] if sys.platform == 'win32' else []
 for package in ('imageio_ffmpeg', 'pymupdf', 'pptx', 'openpyxl', 'docx', 'reportlab'):
     d, b, h = collect_all(package)

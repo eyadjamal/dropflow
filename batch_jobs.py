@@ -15,7 +15,8 @@ class ItemResult:
     index: int = 1
 
 COMBINED = {"act_merge_pdfs", "act_images_to_pdf", "act_mixed_to_pdf",
-            "act_images_to_gif", "act_images_pdf_to_pptx", "act_zip", "act_ocr_to_pdf", "act_organize_pdf"}
+            "act_images_to_gif", "act_images_pdf_to_pptx", "act_zip", "act_everything_to_pdf", "act_rename",
+            "act_scan_to_pdf", "act_ocr_to_pdf", "act_organize_pdf"}
 
 def is_combined(action):
     return action.func.__name__ in COMBINED

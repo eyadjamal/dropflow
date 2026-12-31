@@ -3,20 +3,23 @@
 <p align="center">Drop files, pick what you want, done.<br>Convert documents, images and video, organize PDFs, and move files to and from your phone. Everything runs on your computer.</p>
 
 <p align="center">
-<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.0.1/DropFlow-Setup-4.0.1.exe"><img src="https://img.shields.io/badge/Download_for_Windows-Installer-5944d6?style=for-the-badge" alt="Download for Windows"></a>
+<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.1.0/DropFlow-Setup-4.1.0.exe"><img src="https://img.shields.io/badge/Download_for_Windows-Installer-5944d6?style=for-the-badge" alt="Download for Windows"></a>
 </p>
 <p align="center">
-<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.0.1/DropFlow-4.0.1-Windows-Portable.zip">Portable ZIP</a> · <a href="https://github.com/eyadjamal/dropflow/releases/tag/v4.0.1">Release notes</a> · <a href="LINUX.md">Linux</a> · <a href="README.ar.md">العربية</a>
+<a href="https://github.com/eyadjamal/dropflow/releases/download/v4.1.0/DropFlow-4.1.0-Windows-Portable.zip">Portable ZIP</a> · <a href="https://github.com/eyadjamal/dropflow/releases/tag/v4.1.0">Release notes</a> · <a href="LINUX.md">Linux</a> · <a href="README.ar.md">العربية</a>
 </p>
 
-![Choosing an action for a PDF](screenshots/actions.png)
+![Choosing an action for five different files](screenshots/actions.png)
 
-## What's new in 4.0
+## What's new in 4.1
 
-- **A new, simpler app.** One window with plain-language actions. Advanced settings wait under "More options".
-- **Phone.** Scan a QR code to send files to your phone or bring photos and files back. No app, cable or account.
-- **See before you compress.** The real size and a zoomed before/after for PDFs and images.
-- **Nine themes**, including Glass, and a full right-to-left Arabic layout.
+- **Watermark.** Type any text and see it live. Every page is measured by itself, so mixed sizes and directions just work, even in PDFs with thousands of pages.
+- **Phone scanner.** Photograph sheets one after another with your phone. DropFlow crops, straightens and whitens them into one PDF.
+- **Combine everything.** Word, Excel, PowerPoint, images and PDFs into one PDF, in the order you choose.
+- **Rename many files** with a preview of every new name.
+- **Undo** after a job, or later from Recent. Names go back; new files go to the Recycle Bin.
+- **Mini mode.** A small square above your other windows. Drop files on it and pick an action.
+- **Smoother everyday use.** File thumbnails you can reorder, "Continue with result", and a window that remembers its place.
 
 Everything that changed is in the [changelog](CHANGELOG.md).
 
@@ -24,33 +27,38 @@ Everything that changed is in the [changelog](CHANGELOG.md).
 
 | Files | Tasks |
 | --- | --- |
-| PDF | Organize pages, merge, compress, split, export as images, make scans searchable, get the text |
-| PNG, JPG, WebP, BMP, TIFF, GIF | Convert, compress, combine into a PDF or animated GIF, read the text |
+| PDF | Organize pages, watermark, merge, compress, split, export as images, make scans searchable, get the text |
+| PNG, JPG, WebP, BMP, TIFF, GIF | Convert, compress, watermark, straighten photos of paper, combine into a PDF or animated GIF, read the text |
 | Word, PowerPoint, Excel, TXT, CSV, JSON | Convert to PDF and other document formats |
 | Video and audio | Compress, convert, save the audio |
+| Mixed files | Combine into one PDF, rename, pack into ZIP |
 | ZIP and RAR | Extract, including password-protected files, and pack into ZIP |
 
-Your originals are never changed, and existing files are never overwritten. HEIC images are not supported.
+Conversions never change your originals, and existing files are never overwritten. Renaming is the one action that touches your own files, and you can undo it. HEIC images are not supported.
 
 ## Screenshots
 
 | Compression preview | Phone |
 | --- | --- |
 | ![Before and after comparison of a compressed floor plan](screenshots/compress.png) | ![QR code with received files](screenshots/phone.png) |
+| **Watermark** | **Scan paper** |
+| ![Watermark settings with a live preview](screenshots/watermark.png) | ![Scanned sheet with adjustable corners](screenshots/scan.png) |
+| **Rename files** | **Mini mode** |
+| ![Old and new names side by side](screenshots/rename.png) | ![The small mini mode square in its four states](screenshots/mini.png) |
 | **Organize pages** | **Themes and settings** |
 | ![PDF page thumbnails](screenshots/organize.png) | ![Theme choices](screenshots/themes.png) |
 | **Glass** | **Arabic** |
 | ![Glass theme](screenshots/glass.png) | ![Arabic right-to-left layout](screenshots/arabic.png) |
 
 <details><summary>What the phone shows</summary>
-<img src="screenshots/phone-page.png" width="320" alt="Phone page with files to download and upload buttons">
+<img src="screenshots/phone-page.png" width="300" alt="Phone page with files to download, upload buttons and the scanner"> <img src="screenshots/phone-scan.png" width="300" alt="A photographed sheet with Done, Retake and Finish buttons">
 </details>
 
 ## Install on Windows
 
 You need 64-bit Windows 10 (version 1809 or newer) or Windows 11.
 
-- **Installer:** run `DropFlow-Setup-4.0.1.exe`. It installs for your user only, replaces an older DropFlow and keeps your settings.
+- **Installer:** run `DropFlow-Setup-4.1.0.exe`. It installs for your user only, replaces an older DropFlow and keeps your settings.
 - **Portable:** extract the whole ZIP into a short path such as `C:\DropFlow`, then run `DropFlow.exe`. Keep the `_internal` folder next to it.
 
 DropFlow is not signed yet, so Windows SmartScreen may show a warning. You can compare your download with `SHA256SUMS.txt` on the release page.

@@ -14,6 +14,7 @@ import app_update
 import engine
 import i18n
 from i18n import tr
+from .mini import MiniWindow
 from .window import MainWindow
 
 CHANNEL = "DropFlow4-" + (str(Path.home()).encode().hex()[-40:])
@@ -51,7 +52,7 @@ class App(QObject):
         self.qt = qt
         self.cfg = engine.load_config()
         i18n.set_language(self.cfg.get("language", "en"))
-        self.window = self.tray = self.hotkey = None
+        self.window = self.tray = self.hotkey = self.mini = None
         self.quitting = self.hinted = False
         self.update, self.update_state, self.update_dismissed = None, "", ""
         self.checking = False
@@ -75,6 +76,8 @@ class App(QObject):
         self.qt.setLayoutDirection(Qt.RightToLeft if i18n.is_rtl() else Qt.LeftToRight)
         self.window = MainWindow(self)
         self.window.show_update()
+        if self.mini:
+            self.mini.restyle()
         return self.window
 
     def rebuild(self):
@@ -100,8 +103,33 @@ class App(QObject):
         old.deleteLater()
         self._tray_menu()
 
+    # ----- mini mode ------------------------------------------------------ #
+    def enter_mini(self):
+        self.cfg["mini"] = True
+        self.save()
+        self.hide_window()
+
+    def leave_mini(self):
+        self.cfg["mini"] = False
+        self.save()
+        self.show_window()
+
+    def show_mini(self):
+        if self.mini is None:
+            self.mini = MiniWindow(self)
+        if self.window.job is None:
+            self.mini.set_state("idle")
+        self.mini.place()
+        self.mini.show()
+
+    def job_progress(self, part):
+        if self.mini:
+            self.mini.set_state("running", part)
+
     def show_window(self):
         window = self.window
+        if self.mini:
+            self.mini.hide()
         window.setWindowState(window.windowState() & ~Qt.WindowMinimized)
         window.show()
         window.dress()
@@ -109,7 +137,11 @@ class App(QObject):
         window.activateWindow()
 
     def hide_window(self):
-        if self.tray and self.tray.isVisible():
+        self.window.remember_place()
+        if self.cfg.get("mini"):
+            self.window.hide()
+            self.show_mini()
+        elif self.tray and self.tray.isVisible():
             self.window.hide()
         else:
             self.window.showMinimized()
@@ -124,6 +156,10 @@ class App(QObject):
         """True when the application may really close."""
         if self.quitting:
             return True
+        self.window.remember_place()
+        if self.cfg.get("mini"):
+            QTimer.singleShot(0, self.hide_window)
+            return False
         if self.tray and self.tray.isVisible():
             QTimer.singleShot(0, self.window.hide)
             if not self.hinted:
@@ -141,7 +177,10 @@ class App(QObject):
             if self.window.job is not None:
                 self.window.job.cancel()
                 self.window.worker.join(10)
+        self.window.remember_place()
         self.quitting = True
+        if self.mini:
+            self.mini.hide()
         self.window.phone.share.stop()
         if self.hotkey:
             self.hotkey.stop()
@@ -151,8 +190,17 @@ class App(QObject):
         self.qt.quit()
 
     def job_finished(self, failed):
+        if self.mini:
+            stopped = all(i.status == "Cancelled" for i in self.window.items)
+            self.mini.set_state("failed" if failed else "idle" if stopped else "done")
+            if self.mini.isVisible():
+                return
         if self.tray and self.tray.isVisible() and not self.window.isActiveWindow():
             self.tray.showMessage("DropFlow", tr("Some files need attention" if failed else "All done"), self.picture, 4000)
+
+    def scan_finished(self, photos, folder):
+        self.show_window()
+        return self.window.open_scan(photos, folder)
 
     def files_received(self, count):
         if count == 1 and self.tray and self.tray.isVisible() and not self.window.isActiveWindow():
@@ -176,6 +224,7 @@ class App(QObject):
         self.menu = QMenu()
         self.menu.addAction(tr("Open DropFlow"), self.show_window)
         self.menu.addAction(tr("Phone"), lambda: (self.show_window(), self.window.go("phone")))
+        self.menu.addAction(tr("Mini mode"), self.enter_mini)
         self.menu.addSeparator()
         self.menu.addAction(tr("Quit"), self.quit)
         self.tray.setContextMenu(self.menu)
@@ -320,11 +369,13 @@ def main(argv=None):
         return 0
     app = App(qt)
     app.listen()
-    app.make_window()
+    app.make_window().restore_place()
     app.start_tray()
     app.start_hotkey()
     if "--minimized" not in args or not app.tray:
         app.show_window()
+    elif app.cfg.get("mini"):
+        app.show_mini()
     if request["paths"]:
         app.window.open_paths(request["paths"])
     app_update.clean_downloads()

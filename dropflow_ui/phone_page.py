@@ -59,7 +59,7 @@ class PhonePage(QWidget):
         self.events = Events()
         self.events.happened.connect(self._event)
         self.share = PhoneShare(self.events.happened.emit)
-        self.paths, self.addresses, self.received, self.note = [], [], [], ""
+        self.paths, self.addresses, self.received, self.sheets, self.note = [], [], [], [], ""
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.layout_.setSpacing(14)
@@ -82,14 +82,20 @@ class PhonePage(QWidget):
         text.addWidget(label(tr("Photos and files arrive in Downloads, ready to convert."), "muted", True))
         line = row(text, button(tr("Show code"), lambda: self.open([])), spacing=14)
         grow(line, 0)
-        self.layout_.addWidget(card(line))
+        scan = QVBoxLayout()
+        scan.setSpacing(2)
+        scan.addWidget(label(tr("Scan paper"), "h2"))
+        scan.addWidget(label(tr("Photograph the sheets with your phone and get one clean PDF here."), "muted", True))
+        second = row(scan, button(tr("Show code"), lambda: self.open([])), spacing=14)
+        grow(second, 0)
+        self.layout_.addWidget(card(line, second, spacing=16))
         if self.note:
             self.layout_.addWidget(label(self.note, "bad", True))
             self.note = ""
 
     def open(self, paths, address=None):
         if not self.share.running:
-            self.paths, self.received = [], []
+            self.paths, self.received, self.sheets = [], [], []
         known = {str(p) for p in self.paths}
         self.paths = self.paths + [Path(p) for p in paths if str(p) not in known]
         self.addresses = local_addresses()
@@ -101,6 +107,7 @@ class PhonePage(QWidget):
         self.address = address if address in available else available[0]
         self.share.lang = i18n.get_language()
         self.share.receive_dir = receive_folder()
+        self.share.scanned = len(self.sheets)
         self.share.texts = {key: tr(text) for key, text in TEXTS.items()}
         try:
             url = self.share.start(self.paths, self.address)
@@ -159,13 +166,15 @@ class PhonePage(QWidget):
         self.layout_.addWidget(label(tr(help_text), "small", True))
         self.convert = button(tr("Convert received files"), self._convert, "primary")
         self.folder = button(tr("Open folder"), lambda: engine.reveal(self.received[-1]))
-        self.layout_.addLayout(row(button(tr("Stop sharing"), self.stop, "quiet"), None, self.folder, self.convert))
+        self.finish_scan = button(tr("Finish scan"), self._scan, "primary")
+        self.layout_.addLayout(row(button(tr("Stop sharing"), self.stop, "quiet"), None, self.folder, self.convert, self.finish_scan))
         self._show_received()
 
     def _show_received(self):
         clear(self.arrived)
         for item in (self.convert, self.folder):
             item.setVisible(bool(self.received))
+        self.finish_scan.setVisible(bool(self.sheets))
         if not self.received:
             return
         self.arrived.addWidget(label(tr("Received"), "h2"))
@@ -174,6 +183,13 @@ class PhonePage(QWidget):
             grow(line, 0)
             self.arrived.addLayout(line)
         self.arrived.addSpacing(10)
+
+    def _scan(self):
+        photos = [p for p in self.sheets if p.exists()]
+        if photos and self.window_.app.scan_finished(photos, receive_folder()):
+            self.sheets, self.share.scanned = [], 0
+            if self.share.running:
+                self._show_received()
 
     def _convert(self):
         paths, self.received = [p for p in self.received if p.exists()], []
@@ -188,6 +204,13 @@ class PhonePage(QWidget):
                 self.status.setText(tr("{n} files received").replace("{n}", str(len(self.received))) if len(self.received) > 1
                                     else tr("1 file received"))
                 self.window_.app.files_received(len(self.received))
+        elif kind == "scanned":
+            self.sheets.append(Path(name))
+            if self.share.running:
+                self._show_received()
+                self.status.setText(tr("{n} sheets scanned").replace("{n}", str(len(self.sheets))) if len(self.sheets) > 1 else tr("1 sheet scanned"))
+        elif kind == "scan_done":
+            self._scan()
         elif self.share.running:
             self.status.setText(tr("Phone connected") if kind == "opened" else tr("Sent: {name}").replace("{name}", name))
 

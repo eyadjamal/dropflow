@@ -9,6 +9,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
 import appearance
+import i18n
 
 CHOICES = [("system", "System"), ("glass", "Glass"), ("midnight", "Midnight"), ("light", "Light"),
            ("ocean", "Ocean"), ("forest", "Forest"), ("rose", "Rose"), ("sepia", "Sepia"),
@@ -40,6 +41,7 @@ def stylesheet(name, t):
     field = "rgba(10,12,28,120)" if glass else t["surface"]
     on_accent = appearance.readable_text(t["accent"])
     popup = t["surface"]
+    filled = "add" if i18n.is_rtl() else "sub"  # Qt mirrors the handle but not these names
     return f"""
     * {{ color:{t['fg']}; font-size:14px; }}
     QWidget#root, QStackedWidget, QScrollArea, QScrollArea > QWidget > QWidget {{ background:transparent; border:none; }}
@@ -74,7 +76,7 @@ def stylesheet(name, t):
     QPushButton#phone:hover, QPushButton#phone:checked {{ background:{rgba(t['accent'], 74)}; }}
     QPushButton#phone:focus {{ border:1px solid {t['fg']}; }}
     QPushButton#choice {{ padding:12px 10px; }}
-    QPushButton#choice:checked {{ background:{rgba(t['accent'], 60)}; border:1px solid {t['accent']}; font-weight:650; }}
+    QPushButton#choice:checked {{ background:{rgba(t['accent'], 60)}; border:1px solid {t['accent']}; }}
     QPushButton#action {{ background:{card}; border:1px solid {line}; border-radius:11px; padding:0; min-height:62px; max-height:62px; }}
     QPushButton#action:hover {{ background:{card_hover}; }}
     QPushButton#action:focus {{ border:1px solid {t['accent']}; }}
@@ -84,12 +86,14 @@ def stylesheet(name, t):
         padding:8px 11px; min-height:20px; selection-background-color:{t['accent']}; selection-color:{on_accent}; }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border:1px solid {t['accent']}; }}
     QComboBox::drop-down {{ border:none; width:26px; }}
+    QComboBox::down-arrow {{ image:url({_icon_file("down", t['subtle'])}); width:14px; height:14px; }}
+    QSpinBox::up-button, QSpinBox::down-button {{ width:0; border:none; }}
     QComboBox QAbstractItemView {{ background:{popup}; border:1px solid {line}; selection-background-color:{t['hover']}; selection-color:{t['fg']}; outline:none; }}
     QCheckBox {{ background:transparent; border:1px solid transparent; border-radius:6px; spacing:10px; padding:5px 2px; }}
     QCheckBox::indicator {{ width:18px; height:18px; border-radius:5px; border:1px solid {t['subtle']}; background:{field}; }}
-    QCheckBox::indicator:checked {{ background:{t['accent']}; border-color:{t['accent']}; image:url({_check_file(on_accent)}); }}
+    QCheckBox::indicator:checked {{ background:{t['accent']}; border-color:{t['accent']}; image:url({_icon_file("check", on_accent)}); }}
     QSlider::groove:horizontal {{ height:4px; border-radius:2px; background:{line}; }}
-    QSlider::sub-page:horizontal {{ background:{t['accent']}; border-radius:2px; }}
+    QSlider::{filled}-page:horizontal {{ background:{t['accent']}; border-radius:2px; }}
     QSlider::handle:horizontal {{ width:16px; height:16px; margin:-6px 0; border-radius:8px; background:{t['accent']}; }}
     QProgressBar {{ background:{line}; border:none; border-radius:4px; height:8px; max-height:8px; }}
     QProgressBar::chunk {{ background:{t['accent']}; border-radius:4px; }}
@@ -97,6 +101,11 @@ def stylesheet(name, t):
     QListWidget::item {{ border:1px solid transparent; border-radius:10px; padding:6px; }}
     QListWidget::item:hover {{ background:{card}; }}
     QListWidget::item:selected {{ background:{rgba(t['accent'], 50)}; border:1px solid {t['accent']}; color:{t['fg']}; }}
+    QListWidget#strip::item {{ padding:0; border:none; background:transparent; }}
+    QTableWidget {{ background:{card}; border:1px solid {line}; border-radius:12px; outline:none; }}
+    QTableWidget::item {{ padding:5px 10px; border:none; }}
+    QHeaderView, QHeaderView::section {{ background:transparent; border:none; color:{t['subtle']}; }}
+    QHeaderView::section {{ padding:9px 10px; }}
     QScrollBar:vertical {{ background:transparent; width:10px; margin:0; }}
     QScrollBar::handle:vertical {{ background:{rgba(t['subtle'], 110)}; border-radius:4px; min-height:36px; margin:1px; }}
     QScrollBar::handle:vertical:hover {{ background:{t['subtle']}; }}
@@ -114,7 +123,11 @@ ICONS = {
     "drop": '<path d="M12 3.5v11M7.5 10l4.5 4.5L16.5 10M4 15.5v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     "star": '<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/>',
     "star_on": '<path fill="COLOR" d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/>',
+    "down": '<path d="M6 9.5l6 6 6-6"/>',
     "back": '<path d="M15 5l-7 7 7 7"/>', "forward": '<path d="M9 5l7 7-7 7"/>',
+    "mini": '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><rect x="12" y="12" width="6" height="5" rx="1.2" fill="COLOR"/>',
+    "undo": '<path d="M8 5L4 9l4 4M4 9h9a6 6 0 0 1 0 12h-3"/>',
+    "alert": '<path d="M12 5.5v8M12 18v.3"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 }
 
@@ -139,14 +152,14 @@ def icon(name, color, size=20):
     return QIcon(pixmap(name, color, size))
 
 
-def _check_file(color):
-    """Qt stylesheets need a file for the tick; keep one small SVG per color."""
+def _icon_file(name, color):
+    """Qt stylesheets need image files; keep one small SVG per icon and color."""
     from engine import DATA_DIR
-    path = DATA_DIR / f"tick-{color.strip('#')}.svg"
+    path = DATA_DIR / f"{name}-{color.strip('#')}.svg"
     try:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(_svg("check", color).replace('1.8', '3'), encoding="utf-8")
+            path.write_text(_svg(name, color).replace('1.8', '3'), encoding="utf-8")
     except OSError:
         return ""
     return '"' + path.as_posix() + '"'

@@ -113,24 +113,48 @@ a,li{{display:flex;align-items:center;gap:14px;text-decoration:none;color:inheri
 a span,li span{{flex:1;overflow-wrap:anywhere}}small{{color:var(--sub);white-space:nowrap}}.ok{{color:var(--ok)}}.bad{{color:var(--bad)}}
 .all,.pick{{background:var(--ac);color:var(--on);font-weight:650;justify-content:center;text-align:center}}.all span{{flex:none}}
 .picks{{display:flex;gap:10px}}.pick{{flex:1;border-radius:14px;padding:16px 10px;cursor:pointer}}.pick:focus-within{{outline:3px solid var(--fg);outline-offset:2px}}
-.pick input{{position:absolute;opacity:0;width:1px;height:1px}}ul{{list-style:none;margin:0;padding:0}}</style></head>
+button.pick{{font:inherit;font-weight:650;border:2px solid var(--ac)}}.done{{background:none;color:var(--ac)}}button:disabled{{opacity:.45}}
+#scan{{position:fixed;inset:0;height:100dvh;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}}#scan .pick{{min-height:58px;flex:none}}#scan .picks .pick{{flex:1}}
+header{{display:flex;align-items:center;justify-content:space-between}}header h1{{margin:0}}#view{{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;text-align:center}}#shot{{max-width:100%;max-height:100%;border-radius:10px}}[hidden]{{display:none!important}}.pick input{{position:absolute;opacity:0;width:1px;height:1px}}ul{{list-style:none;margin:0;padding:0}}</style></head>
 <body><main>{send}<section><h1>{up_title}</h1><p>{up_hint}</p><div class="picks">
 <label class="pick">{up_photos}<input type="file" multiple accept="image/jpeg,image/png,video/mp4,video/quicktime"></label>
-<label class="pick">{up_files}<input type="file" multiple></label></div><ul id="list" aria-live="polite"></ul></section></main>
+<label class="pick">{up_files}<input type="file" multiple></label></div></section>
+<section><h1>{scan_title}</h1><p>{scan_hint}</p><div class="picks"><button class="pick" id="begin">{scan_begin}</button></div>
+<input id="cam" type="file" accept="image/jpeg" capture="environment" hidden></section><ul id="list" aria-live="polite"></ul></main>
+<div id="scan" role="dialog" aria-modal="true" aria-labelledby="page" hidden><header><h1 id="page"></h1><small id="sent" aria-live="polite"></small></header>
+<div id="view"><img id="shot" alt="" hidden><p id="empty">{scan_empty}</p></div>
+<button class="pick" id="more"></button><div class="picks"><button class="pick done" id="retake">{scan_retake}</button><button class="pick done" id="finish">{scan_finish}</button></div></div>
 <script nonce="{nonce}">
-const T={words},list=document.getElementById("list"),queue=[];let busy=false;
-function next(){{if(busy||!queue.length)return;busy=true;const[f,st]=queue.shift(),x=new XMLHttpRequest();
-x.open("POST","up");x.setRequestHeader("X-File-Name",encodeURIComponent(f.name));x.setRequestHeader("Content-Type","application/octet-stream");
-x.upload.onprogress=e=>{{if(e.lengthComputable)st.textContent=Math.floor(e.loaded/e.total*100)+"%"}};
-const end=(t,c)=>{{st.textContent=t;st.className=c;busy=false;next()}};
-x.onload=()=>x.status===201?end(T.ok,"ok"):end(x.status===507?T.full:T.bad,"bad");x.onerror=()=>end(T.bad,"bad");x.send(f)}}
-document.querySelectorAll("input").forEach(i=>i.onchange=()=>{{for(const f of i.files){{const li=document.createElement("li"),n=document.createElement("span"),st=document.createElement("small");
+const T={words},$=i=>document.getElementById(i),list=$("list"),cam=$("cam"),queue=[];
+let busy=false,photo=null,pages=T.count,sent=T.count,stuck="",ending=false;
+function post(path,f,name,progress,end){{const x=new XMLHttpRequest();x.open("POST",path);x.setRequestHeader("X-File-Name",encodeURIComponent(name));
+x.setRequestHeader("Content-Type","application/octet-stream");x.upload.onprogress=e=>{{if(e.lengthComputable)progress(Math.floor(e.loaded/e.total*100)+"%")}};
+x.onloadend=()=>end(x.status);x.send(f)}}
+function next(){{if(busy||stuck)return;if(!queue.length){{if(ending)close();return}}busy=true;const job=queue[0],[f,st]=job;
+post(st?"up":"scan",f,f.name,t=>{{if(st)st.textContent=t}},code=>{{busy=false;const ok=code===201,why=code===507?T.full:T.bad;
+if(st){{queue.shift();st.textContent=ok?T.ok:why;st.className=ok?"ok":"bad"}}else if(ok){{queue.shift();sent++}}else stuck=why;draw();next()}})}}
+function draw(){{const n=pages+(photo?1:0)||1;$("page").textContent=T.sheet+" "+(photo||!pages?n:pages+1);$("shot").hidden=!photo;$("empty").hidden=!!photo;
+$("sent").textContent=stuck||(pages?T.ok+" "+sent+"/"+pages:"");$("sent").className=stuck?"bad":"ok";
+$("more").textContent=stuck?T.again:ending?"…":photo?T.next:T.take;$("more").disabled=ending&&!stuck;$("retake").disabled=!photo||ending;$("finish").disabled=ending||!photo&&!pages}}
+function keep(){{if(!photo)return;queue.push([photo,null]);photo=null;pages++;URL.revokeObjectURL($("shot").src);next()}}
+function close(){{busy=true;post("scan-done","","",()=>{{}},code=>{{busy=false;ending=false;if(code!==200){{stuck=T.bad;ending=true;draw();return}}
+pages=sent=0;$("scan").hidden=true;const li=document.createElement("li"),t=document.createElement("span");t.textContent=T.finished;t.className="ok";li.append(t);list.append(li)}})}}
+$("begin").onclick=()=>{{$("scan").hidden=false;draw();cam.click()}};
+cam.onchange=()=>{{const f=cam.files[0];if(!f)return;if(photo)URL.revokeObjectURL($("shot").src);photo=f;$("shot").src=URL.createObjectURL(f);draw()}};
+$("more").onclick=()=>{{if(stuck){{stuck="";draw();next();return}}keep();draw();cam.value="";cam.click()}};
+$("retake").onclick=()=>{{cam.value="";cam.click()}};
+$("finish").onclick=()=>{{ending=true;keep();stuck="";draw();next()}};
+addEventListener("beforeunload",e=>{{if(photo||queue.length)e.preventDefault()}});
+document.querySelectorAll("main .pick input").forEach(i=>i.onchange=()=>{{for(const f of i.files){{const li=document.createElement("li"),n=document.createElement("span"),st=document.createElement("small");
 n.textContent=f.name;n.dir="auto";st.textContent="…";li.append(n,st);list.append(li);queue.push([f,st])}}i.value="";next()}});
 </script></body></html>"""
 
 TEXTS = {"title": "Your files", "hint": "Tap a file to save it to this phone.", "all": "Download all (ZIP)",
          "up_title": "Send to computer", "up_hint": "Keep this page open until every file says Sent.",
-         "up_photos": "Photos", "up_files": "Files", "ok": "Sent", "bad": "Failed", "full": "Computer disk is full"}
+         "up_photos": "Photos", "up_files": "Files", "ok": "Sent", "bad": "Failed", "full": "Computer disk is full",
+         "scan_title": "Scan paper", "scan_hint": "Photograph the sheets one after another. The computer straightens them into one PDF.",
+         "scan_begin": "Start scanning", "scan_empty": "Take a photo of the next sheet, or finish.", "scan_retake": "Retake", "scan_finish": "Finish",
+         "sheet": "Page", "next": "Done, next page", "take": "Take photo", "again": "Try again", "finished": "Check the pages on your computer."}
 
 
 class PhoneShare:
@@ -143,6 +167,7 @@ class PhoneShare:
         self.token = ""
         self.last_activity = 0.0
         self.active = 0
+        self.scanned = 0  # a phone may reload the page after using the camera
         self._lock = threading.Lock()
 
     @property
@@ -220,7 +245,13 @@ class PhoneShare:
             if request.command == "POST":
                 request.close_connection = True
                 if parts[2:] == ["up"] and self.receive_dir:
-                    self._receive(request)
+                    self._receive(request, self.receive_dir)
+                elif parts[2:] == ["scan"] and self.receive_dir:
+                    self._receive(request, Path(self.receive_dir) / "Scan photos", time.strftime("Sheet %Y-%m-%d %H.%M.%S.jpg"), "scanned")
+                elif parts[2:] == ["scan-done"] and self.receive_dir:
+                    self.scanned = 0
+                    self.on_event("scan_done", "")
+                    self._headers(request, 200, {"Content-Length": 0})
                 else:
                     self._headers(request, 404, {"Content-Length": 0})
             elif parts[2] == "":
@@ -255,26 +286,26 @@ class PhoneShare:
         text = {key: escape(value) for key, value in self.texts.items()}
         send = f"<section><h1>{text['title']}</h1><p>{text['hint']}</p>{every}{''.join(rows)}</section>" if rows else ""
         nonce = secrets.token_urlsafe(12)
-        words = json.dumps({key: self.texts[key] for key in ("ok", "bad", "full")}).replace("<", "\\u003c")
+        words = json.dumps({key: self.texts[key] for key in ("ok", "bad", "full", "sheet", "next", "take", "again", "finished")} | {"count": self.scanned}).replace("<", "\\u003c")
         data = PAGE.format(lang=self.lang, dir="rtl" if self.lang == "ar" else "ltr", send=send, nonce=nonce, words=words,
-                           **{key: value for key, value in text.items() if key.startswith("up_")}).encode()
+                           **{key: value for key, value in text.items() if key.startswith(("up_", "scan_"))}).encode()
         self._headers(request, 200, {"Content-Type": "text/html; charset=utf-8", "Content-Length": len(data),
-                                     "Content-Security-Policy": f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; connect-src 'self'"})
+                                     "Content-Security-Policy": f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; connect-src 'self'; img-src blob:"})
         if body:
             request.wfile.write(data)
             self.on_event("opened", "")
 
-    def _receive(self, request):
+    def _receive(self, request, folder, name="", event="received"):
         length = request.headers.get("Content-Length", "")
         if not length.isdecimal():
             self._headers(request, 411, {"Content-Length": 0})
             return
-        left, folder = int(length), Path(self.receive_dir)
+        left, folder = int(length), Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         if left > shutil.disk_usage(folder).free - SPARE_DISK:
             self._headers(request, 507, {"Content-Length": 0})
             return
-        name = safe_name(unquote(request.headers.get("X-File-Name", "")))
+        name = name or safe_name(unquote(request.headers.get("X-File-Name", "")))
         partial = folder / f".{secrets.token_hex(8)}.part"
         try:
             with partial.open("xb") as stream:
@@ -290,7 +321,8 @@ class PhoneShare:
                 partial.rename(target)
         finally:
             partial.unlink(missing_ok=True)
-        self.on_event("received", str(target))
+        self.scanned += event == "scanned"
+        self.on_event(event, str(target))
         self._headers(request, 201, {"Content-Length": 0})
 
     def _file(self, request, path, body):

@@ -10,6 +10,8 @@ sys.path.insert(0, str(ROOT))
 HOME = tempfile.mkdtemp(prefix="dropflow-test-")
 os.environ["APPDATA"] = os.environ["XDG_CONFIG_HOME"] = HOME
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if sys.platform == "win32":  # the offscreen platform does not look for fonts by itself
+    os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Fonts"))
 
 import engine  # noqa: E402
 import pymupdf  # noqa: E402

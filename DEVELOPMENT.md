@@ -19,6 +19,9 @@ Use `.venv/bin/python` on Linux. The tests use temporary settings and never touc
 | `engine.py`, `media_converter.py`, `office_converter.py` | Conversions, with no interface code |
 | `batch_jobs.py`, `output_policy.py` | Running several files, and choosing safe output names |
 | `compress_preview.py` | Before/after compression samples |
+| `watermark.py` | Text watermarks for PDFs and images |
+| `paper_scan.py` | Finding, straightening and cleaning paper in photos |
+| `rename_files.py`, `undo.py` | Bulk rename, and undo for finished jobs |
 | `phone_share.py` | The local phone server (standard library only) |
 | `pdf_lock.py` | Lets only one thread use MuPDF at a time |
 | `dropflow_ui/` | Window, pages, themes and new text |
@@ -31,4 +34,4 @@ Conversions run on a worker thread and reach the interface through Qt signals. A
 1. Install Python 3.12 and Inno Setup 6.
 2. Set the version in `engine.py`, `build.ps1` and `installer/DropFlow-Setup.iss`.
 3. Double-click `build-release.bat`. It runs the tests, builds and checks the app, and fills the `release` folder. If only the installer step needs repeating, use `build-installer.bat`.
-4. Create a GitHub release with a tag such as `v4.0.1` and attach the files from `release`. The app's update check reads the latest release tag.
+4. Create a GitHub release with a tag such as `v4.1.0` and attach the files from `release`. The app's update check reads the latest release tag.

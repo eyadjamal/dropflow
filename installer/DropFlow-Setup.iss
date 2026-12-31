@@ -1,6 +1,6 @@
 ﻿; Per-user installer for DropFlow 4. Build it with build.ps1.
 #define AppName "DropFlow"
-#define AppVersion "4.0.1"
+#define AppVersion "4.1.0"
 #define AppExe "DropFlow.exe"
 ; build.ps1 passes a short temporary folder here.
 #ifndef AppSource

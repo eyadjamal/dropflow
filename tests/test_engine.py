@@ -28,7 +28,9 @@ class EngineTests(unittest.TestCase):
             name = action.func.__name__
             if "ocr" in name and not engine._find_tesseract():
                 continue
-            options = {"_pdf_plan": [{"source": str(paths[0]), "number": 0, "rotation": 0}]} if name == "act_organize_pdf" else {}
+            if name == "act_rename":  # changes the originals; see test_new_tools.py
+                continue
+            options = {"text": "Draft"} if name == "act_watermark" else {"_pdf_plan": [{"source": str(paths[0]), "number": 0, "rotation": 0}]} if name == "act_organize_pdf" else {}
             if action.ask:
                 options[action.ask[0]] = action.ask[4]
             if action.ask_text:

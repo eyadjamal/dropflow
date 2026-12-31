@@ -61,7 +61,7 @@ except Exception as _exc:
     _OFFICE_IMPORT_ERROR = str(_exc)
 
 APP_NAME = "DropFlow"
-APP_VERSION = "4.0.1"
+APP_VERSION = "4.1.0"
 SUFFIX = "_dropflow"
 DEFAULT_HOTKEY = "ctrl+shift+d"
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
@@ -117,7 +117,9 @@ def _setup_logging() -> None:
 def load_config() -> dict:
     cfg = {"hotkey": DEFAULT_HOTKEY, "autostart": False, "ocr_langs": "ara+eng",
            "language": "en", "remember_position": True, "window_x": None,
-           "window_y": None, "check_updates": True, "last_update_check": 0,
+           "window_y": None, "window_width": None, "window_height": None,
+           "window_maximized": False, "mini": False, "mini_x": None, "mini_y": None,
+           "watermark": {}, "check_updates": True, "last_update_check": 0,
            "explorer_menu": False, "theme": "midnight", "accent": "",
            "reduce_motion": False, "stay_on_top": False, "favorite_actions": [], "action_usage": {}, "saved_presets": [], "output_defaults": {}, "recent_activity": [], "remember_recent": True, "workspace_seen": False}
     try:
@@ -134,9 +136,14 @@ def load_config() -> dict:
             if language in ("en", "ar"):
                 cfg["language"] = language
             cfg["remember_position"] = bool(data.get("remember_position", True))
-            for key in ("window_x", "window_y"):
+            for key in ("window_maximized", "mini"):
+                cfg[key] = data.get(key) is True
+            if isinstance(data.get("watermark"), dict):
+                kinds = {"text": str, "position": str, "color": str, "size": int, "opacity": int, "skip_first": bool}
+                cfg["watermark"] = {k: v for k, v in data["watermark"].items() if type(v) is kinds.get(k)}
+            for key in ("window_x", "window_y", "window_width", "window_height", "mini_x", "mini_y"):
                 value = data.get(key)
-                if isinstance(value, int):
+                if type(value) is int:
                     cfg[key] = value
             cfg["check_updates"] = bool(data.get("check_updates", True))
             try:
@@ -1852,6 +1859,107 @@ def act_mixed_to_pdf(paths, opts, ctx: JobContext) -> Result:
     note = f" ({len(errors)} failed \u2014 see log)" if errors else ""
     return Result(f"Combined {pdf_count} PDF(s) and {img_count} image(s) into {out.name} "
                   f"({fmt_size(out.stat().st_size)}){note}", [out], failed=len(errors), errors=errors)
+
+
+def act_everything_to_pdf(paths, opts, ctx: JobContext) -> Result:
+    """Word, Excel, PowerPoint, text, images and PDFs, in the given order, as one PDF."""
+    items = [Path(p) for p in paths]
+    out = get_unique_filename(items[0].with_name(f"{items[0].stem}_combined{SUFFIX}.pdf"))
+    temp = _new_temp_dir("dropflow_combine_")
+    converter, ok = None, False
+    doc = fitz.open()
+    try:
+        for i, p in enumerate(items, 1):
+            ctx.progress(f"Adding {i}/{len(items)}: {p.name}")
+            suffix = p.suffix.lower()
+            try:
+                if suffix in IMG_EXTS:
+                    _add_image_page(doc, p, ctx)
+                    continue
+                part = p
+                if suffix != ".pdf":
+                    if suffix not in OFFICE_INPUT_EXTS:
+                        raise RuntimeError("This file type can't be added to a PDF.")
+                    if converter is None:
+                        _require_office()
+                        converter = _new_office_converter(ctx)
+                    part = temp / f"{i}.pdf"
+                    converter.convert(p, "pdf", part, cancel_event=ctx.cancel_event)
+                src = _open_pdf(part)
+                try:
+                    doc.insert_pdf(src)
+                finally:
+                    src.close()
+            except Cancelled:
+                raise
+            except Exception as exc:
+                if ctx.cancelled:
+                    raise Cancelled() from exc
+                # A combined file with a part missing is worse than no file.
+                raise RuntimeError(f"{p.name}: {exc}") from exc
+        doc.set_metadata({"title": out.stem, "producer": APP_NAME})
+        ctx.progress("Writing combined PDF\u2026")
+        doc.save(str(out), garbage=3, deflate=True)
+        ok = True
+    finally:
+        doc.close()
+        shutil.rmtree(temp, ignore_errors=True)
+        if not ok:
+            out.unlink(missing_ok=True)
+    return Result(f"Combined {len(items)} files into {out.name}", [out])
+
+
+def act_watermark(paths, opts, ctx: JobContext) -> Result:
+    from watermark import watermark_files
+    return watermark_files(paths, opts, ctx)
+
+
+def act_rename(paths, opts, ctx: JobContext) -> Result:
+    from rename_files import rename_all
+    pairs = opts.get("_rename") or []
+    if not pairs:
+        raise RuntimeError("Nothing to rename.")
+    ctx.progress("Renaming\u2026")
+    renamed = rename_all(pairs, ctx.check)
+    return Result(f"Renamed {len(renamed)} files", renamed)
+
+
+def act_scan_to_pdf(paths, opts, ctx: JobContext) -> Result:
+    """Photos of paper as one straight, clean PDF."""
+    import paper_scan
+    pages = opts.get("_scan") or [{"source": str(p), "corners": None, "rotation": 0} for p in paths]
+    first, folder = Path(pages[0]["source"]), opts.get("_scan_folder")
+    if folder:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        out = get_unique_filename(Path(folder) / time.strftime("Scan %Y-%m-%d %H.%M.pdf"))
+    else:
+        out = get_unique_filename(first.with_name(f"{first.stem}_scan.pdf"))
+    style, ok, doc = opts.get("style", "document"), False, fitz.open()
+    try:
+        for i, page in enumerate(pages, 1):
+            ctx.progress(f"Page {i}/{len(pages)}")
+            source = page["source"]
+            corners = page.get("corners") or paper_scan.find_corners(paper_scan.open_photo(source, 900))
+            image = paper_scan.make_page(source, corners, page.get("rotation", 0), style)
+            image.thumbnail((2480, 2480) if style == "photo" else (2600, 2600), _RESAMPLE)
+            buffer = io.BytesIO()
+            image.save(buffer, "JPEG", quality=82, optimize=True)
+            w, h = image.size
+            ratio = max(w, h) / min(w, h)
+            if 1.33 < ratio < 1.50:  # A4
+                size = (595.3, 841.9) if h >= w else (841.9, 595.3)
+            else:
+                size = (841.9 * w / max(w, h), 841.9 * h / max(w, h))
+            sheet = doc.new_page(width=size[0], height=size[1])
+            sheet.insert_image(sheet.rect, stream=buffer.getvalue(), keep_proportion=False)
+        doc.set_metadata({"title": out.stem, "producer": APP_NAME})
+        doc.save(str(out), garbage=1, deflate=True)
+        ok = True
+    finally:
+        doc.close()
+        if not ok:
+            out.unlink(missing_ok=True)
+    return Result(f"Scanned {len(pages)} pages", [out])
 
 
 def act_images_to_gif(paths, opts, ctx: JobContext) -> Result:
@@ -3687,11 +3795,19 @@ def build_actions(paths: list[Path]) -> tuple[str, list[Action]]:
     if videos and len(videos) < len(paths):
         acts.append(Action("Universal media converter\u2026", act_convert_media,
                            media_options=True))
+    mergeable = {".pdf", *IMG_EXTS, *OFFICE_INPUT_EXTS}
+    if many and office_docs and all(p.suffix.lower() in mergeable for p in paths):
+        acts.insert(0, Action("Merge everything into one PDF", act_everything_to_pdf))
+    if images and len(images) == len(paths):
+        acts.append(Action("Scan paper from photos\u2026", act_scan_to_pdf))
+    if pdfs or images:
+        acts.append(Action("Add a watermark\u2026", act_watermark))
     if archives and len(archives) < len(paths):
         acts.append(Action("Extract archive" + ("s" if len(archives) > 1 else ""),
                            act_extract_archive))
     if not (archives and len(archives) == len(paths)):
         acts.append(Action("Compress to ZIP", act_zip))
+    acts.append(Action("Rename files\u2026", act_rename))
     return describe(paths), acts
 
 

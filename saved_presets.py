@@ -4,7 +4,8 @@ from uuid import uuid4
 from output_policy import validate_pattern
 
 ALLOWED = {"quality", "resolution", "target_mb", "gpu", "pages", "dpi",
-           "duration", "target", "format"}
+           "duration", "target", "format",
+           "text", "position", "opacity", "size", "color", "skip_first"}
 
 def clean_output(value):
     value = value if isinstance(value, dict) else {}

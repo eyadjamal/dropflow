@@ -5,13 +5,14 @@ from pathlib import Path
 import re
 import threading
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QFile, QObject, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
                                QLineEdit, QMainWindow, QMessageBox, QProgressBar, QSlider, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 import engine
+import undo
 from action_menu import identity, search_actions, sections
 from batch_jobs import ItemResult, execute, is_combined
 from i18n import is_rtl, tr
@@ -23,10 +24,14 @@ from recent_activity import clean_history, existing_inputs, remember
 from saved_presets import clean_output, save_preset
 from . import theme
 from .compare import ComparePanel
+from .files_strip import FilesStrip
 from .organizer import OrganizerPage
 from .phone_page import PhonePage
+from .rename_page import RenamePage
+from .scan_page import ScanPage
 from .settings_page import SettingsPage
 from .strings import description, files_title, title
+from .watermark_panel import WatermarkPreview
 from .widgets import ActionCard, DropArea, Elided, Scroll, button, card, clear, grow, label, row, two_columns
 
 
@@ -36,6 +41,14 @@ class Bridge(QObject):
     item = Signal()
     finished = Signal(str)
     password = Signal(object)
+
+
+WATERMARK = {"text": "", "position": "diagonal", "size": 70, "opacity": 20, "color": "auto", "skip_first": False}
+
+
+def move_to_bin(path):
+    done = QFile.moveToTrash(str(path))
+    return bool(done[0] if isinstance(done, tuple) else done)
 
 
 class Page(QWidget):
@@ -52,7 +65,11 @@ class MainWindow(QMainWindow):
         self.app, self.cfg = app, app.cfg
         self.theme_name, self.tokens = theme.resolve(self.cfg.get("theme", "midnight"), self.cfg.get("accent", ""))
         self.paths, self.job, self.items, self.action, self.options = [], None, [], None, {}
-        self.flow = None
+        self.flow, self.pictures, self.pages = None, {}, {}
+        self.undo_record, self.undo_id = None, ""
+        self.history = undo.Store(engine.DATA_DIR / "undo")
+        self.place_timer = QTimer(self, singleShot=True, interval=700)
+        self.place_timer.timeout.connect(self.remember_place)
         self.setWindowTitle("DropFlow")
         self.setAcceptDrops(True)
         self.setMinimumSize(760, 560)
@@ -81,6 +98,38 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence.Open, self, self.pick_files)
         QShortcut(QKeySequence(Qt.Key_Escape), self, self._escape)
         self.go("convert")
+
+    # ----- window place --------------------------------------------------- #
+    def remember_place(self):
+        if not self.isVisible() or self.isMinimized():
+            return
+        area = self.normalGeometry()
+        place = dict(window_x=area.x(), window_y=area.y(), window_width=area.width(), window_height=area.height(),
+                     window_maximized=self.isMaximized())
+        if area.isValid() and any(self.cfg.get(k) != v for k, v in place.items()):
+            self.cfg.update(place)
+            self.app.save()
+
+    def restore_place(self):
+        """Open where the window was, unless that screen is gone."""
+        x, y, width, height = (self.cfg.get("window_" + key) for key in ("x", "y", "width", "height"))
+        if None in (x, y, width, height):
+            return
+        title_bar = QPoint(x + width // 2, y + 10)
+        screen = next((s for s in QGuiApplication.screens() if s.availableGeometry().contains(title_bar)), None)
+        if screen:
+            area = screen.availableGeometry()
+            self.setGeometry(x, y, max(self.minimumWidth(), min(width, area.width())), max(self.minimumHeight(), min(height, area.height())))
+        if self.cfg.get("window_maximized"):
+            self.setWindowState(self.windowState() | Qt.WindowMaximized)
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        self.place_timer.start()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.place_timer.start()
 
     def dress(self):
         dark = theme.appearance._luminance(self.tokens["bg"]) < .3
@@ -148,6 +197,11 @@ class MainWindow(QMainWindow):
             group.addButton(item)
             self.nav[key] = item
             if key == "phone":
+                mini = button(tr("Mini mode"), self.app.enter_mini, "nav")
+                mini.setIcon(theme.icon("mini", self.tokens["fg"]))
+                mini.setIconSize(QSize(20, 20))
+                mini.setToolTip(tr("A small square that stays above other windows. Drop files on it."))
+                layout.addWidget(mini)
                 layout.addStretch(1)
             layout.addWidget(item)
         return side
@@ -209,7 +263,7 @@ class MainWindow(QMainWindow):
             self.go("convert")
             self.tell(tr("Finish or cancel the current job first."))
             return
-        if isinstance(self.flow, OrganizerPage):
+        if hasattr(self.flow, "add_paths"):
             self.go("convert")
             self.flow.add_paths(paths)
             return
@@ -254,6 +308,7 @@ class MainWindow(QMainWindow):
 
     def start_over(self):
         self.paths = []
+        self.pictures, self.pages = {}, {}
         self._set_flow(None)
 
     # ----- actions -------------------------------------------------------- #
@@ -265,11 +320,15 @@ class MainWindow(QMainWindow):
         page = Page()
         page.choosing = True
         page.box.addWidget(label(tr("What do you want to do?"), "h1"))
-        names = Elided(", ".join(p.name for p in self.paths), "muted")
-        line = row(names, button(tr("Add more"), self.pick_files, "quiet"), button(tr("Start over"), self.start_over, "quiet"))
+        hint = label(tr("Drag to change the order.") if len(self.paths) > 1 else "", "muted")
+        line = row(hint, button(tr("Add more"), self.pick_files, "quiet"), button(tr("Start over"), self.start_over, "quiet"))
         grow(line, 0)
         page.box.addWidget(label(files_title(self.paths, tr), "h2"))
         page.box.addLayout(line)
+        page.strip = FilesStrip(self.tokens, self.paths, self.pictures, self.pages)
+        page.strip.changed.connect(self._files_changed)
+        page.dispose = page.strip.dispose
+        page.box.addWidget(page.strip)
         search = QLineEdit()
         search.setPlaceholderText(tr("Search, for example: shrink, merge, image"))
         search.setClearButtonEnabled(True)
@@ -311,6 +370,28 @@ class MainWindow(QMainWindow):
         self._set_flow(page)
         search.setFocus()
 
+    def _files_changed(self, paths, removed):
+        self.paths = [Path(p) for p in paths]
+        if removed:  # other files allow other actions
+            QTimer.singleShot(0, self.show_actions if self.paths else self.start_over)
+
+    def name_of(self, action):
+        return title(action)
+
+    def quick_actions(self, limit=5):
+        """The likeliest actions for these files, and whether each can run without a question."""
+        _, actions = engine.build_actions(self.paths)
+        ordered = [a for _, group in sections(actions, self.cfg.get("favorite_actions", []), self.cfg.get("action_usage", {})) for a in group]
+        return [(a, self._is_quick(a)) for a in ordered[:limit]]
+
+    @staticmethod
+    def _is_quick(action):
+        if action.func.__name__ in {"act_organize_pdf", "act_rename", "act_scan_to_pdf", "act_watermark"}:
+            return False
+        if action.ask_text or action.media_options or action.office_options:
+            return False
+        return not action.ask or bool(preset_values(action.ask[0], *action.ask[2:5]))
+
     def _star(self, action):
         favorites, key = self.cfg.setdefault("favorite_actions", []), identity(action)
         favorites.remove(key) if key in favorites else favorites.append(key)
@@ -323,7 +404,26 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 self.tell(str(exc))
             return
+        if action.func.__name__ == "act_rename":
+            self._set_flow(RenamePage(self, action, self.paths))
+            return
+        if action.func.__name__ == "act_scan_to_pdf":
+            self._set_flow(ScanPage(self, action, self.paths))
+            return
         self.show_options(action, {})
+
+    def open_scan(self, photos, folder):
+        """Sheets photographed with the phone."""
+        self.go("convert")
+        if self.job is not None:
+            self.tell(tr("Finish or cancel the current job first."))
+            return False
+        if isinstance(self.flow, ScanPage) and self.flow.folder:
+            self.flow.add_paths(photos)
+            return True
+        self.paths = list(photos)
+        self._set_flow(ScanPage(self, engine.Action("Scan paper from photos\u2026", engine.act_scan_to_pdf), photos, folder))
+        return True
 
     # ----- options -------------------------------------------------------- #
     def show_options(self, action, fixed):
@@ -437,6 +537,39 @@ class MainWindow(QMainWindow):
             grow(line, 1)
             main.append(line)
             bind(name, box.currentData, lambda v: box.setCurrentIndex(max(0, box.findData(v))))
+        elif action.func.__name__ == "act_watermark":
+            last = {**WATERMARK, **self.cfg.get("watermark", {})}
+            words = QLineEdit(last["text"])
+            words.setMaxLength(200)
+            words.setPlaceholderText(tr("Type your watermark, for example: Draft"))
+            place = combo([(tr("Across the page"), "diagonal"), (tr("Center"), "center"), (tr("Repeated"), "tile"), (tr("Corner"), "corner")], last["position"])
+            shade = combo([(tr("Automatic color"), "auto"), (tr("Gray"), "gray"), (tr("Red"), "red"), (tr("Blue"), "blue"), (tr("Black"), "black")], last["color"])
+            big, big_line, read_size, write_size = slider(10, 100, last["size"], 5, "%")
+            strong, strong_line, read_strong, write_strong = slider(5, 100, last["opacity"], 5, "%")
+            cover = QCheckBox(tr("Leave the first page clean"))
+            cover.setChecked(last["skip_first"])
+            cover.setVisible(any(p.suffix.lower() == ".pdf" for p in self.paths))
+            bind("text", words.text, lambda v: words.setText(str(v)))
+            bind("position", place.currentData, lambda v: place.setCurrentIndex(max(0, place.findData(v))))
+            bind("size", read_size, write_size)
+            bind("opacity", read_strong, write_strong)
+            bind("color", shade.currentData, lambda v: shade.setCurrentIndex(max(0, shade.findData(v))))
+            bind("skip_first", cover.isChecked, lambda v: cover.setChecked(bool(v)))
+            sample = page.preview = WatermarkPreview(self.tokens, self.paths, lambda: {name: read() for name, read in getters.items()})
+            for signal in (words.textChanged, place.currentIndexChanged, shade.currentIndexChanged, big.valueChanged, strong.valueChanged):
+                signal.connect(lambda _: sample.update())
+            controls = QVBoxLayout()
+            controls.setSpacing(9)
+            for item in (words, row(place, shade), label(tr("Size"), "muted"), big_line, label(tr("Strength"), "muted"), strong_line, cover,
+                         label(tr("Every page is measured by itself, whatever its size or direction."), "small", True)):
+                controls.addWidget(item) if isinstance(item, QWidget) else controls.addLayout(item)
+            controls.addStretch(1)
+            both = QHBoxLayout()
+            both.setSpacing(20)
+            both.addLayout(controls, 1)
+            both.addWidget(sample, 1)
+            main.append(both)
+            page.focus = words
 
         # Destination
         defaults = self.cfg.get("output_defaults", {}).get(key_id, {})
@@ -470,6 +603,10 @@ class MainWindow(QMainWindow):
             options = {**deepcopy(fixed), **{name: read() for name, read in getters.items()}}
             if "target_mb" in options:
                 engine._parse_target_mb(options["target_mb"])
+            if action.func.__name__ == "act_watermark":
+                import watermark
+                watermark.text_path(options["text"])
+                self.cfg["watermark"] = {name: options[name] for name in WATERMARK}
             output = clean_output({"folder": folder["path"], "pattern": pattern.text()})
             if output["pattern"]:
                 for index, source in enumerate(self.paths, 1):
@@ -557,7 +694,7 @@ class MainWindow(QMainWindow):
         go.setDefault(True)
         page.box.addLayout(row(button(tr("Back"), self.back_to_actions, "quiet"), None, go))
         self._set_flow(page)
-        go.setFocus()
+        getattr(page, "focus", go).setFocus()
 
     def _formats(self, action):
         if action.media_options:
@@ -595,6 +732,10 @@ class MainWindow(QMainWindow):
         if not retry:
             self.items = [ItemResult(Path(p), index=n) for n, p in enumerate(self.paths, 1)]
         self.action, self.options = action, options
+        self.pictures, self.pages = {}, {}  # files may change now
+        previous = self.undo_record if retry else None
+        self.undo_record, self.undo_id = None, ""
+        self.app.job_progress(0.0)
         items = self.items if not retry or is_combined(action) else [i for i in self.items if i.status == "Failed"]
         bridge = self.bridge = Bridge()
         job = self.job = engine.JobContext(bridge.progress.emit, self.cfg, bridge.password.emit)
@@ -612,6 +753,17 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 engine.log.exception("Job failed")
                 message = str(exc) or type(exc).__name__
+            try:
+                if action.func.__name__ == "act_rename":
+                    if any(i.status == "Done" for i in items):
+                        self.undo_record = undo.record_rename(options["_rename"])
+                else:
+                    self.undo_record = undo.record_outputs([i.source for i in self.items], [p for i in items for p in i.outputs])
+                    if previous and previous["kind"] == "outputs":  # a retry adds to the first run
+                        files = {**previous["files"], **(self.undo_record or {}).get("files", {})}
+                        self.undo_record = {"kind": "outputs", "files": files}
+            except OSError:
+                engine.log.exception("Undo is not available for this job")
             bridge.finished.emit(message)
         self.worker = threading.Thread(target=work, name="DropFlowJob", daemon=True)
         self.worker.start()
@@ -648,8 +800,10 @@ class MainWindow(QMainWindow):
         finished = sum(i.status in ("Done", "Unchanged", "Failed", "Cancelled") for i in self.items)
         total = 1 if single else len(self.items)
         if part or (finished and not single):
+            value = min(1, ((0 if single else finished) + part) / total)
             self.flow.bar.setRange(0, 1000)
-            self.flow.bar.setValue(int(1000 * min(1, ((0 if single else finished) + part) / total)))
+            self.flow.bar.setValue(int(1000 * value))
+            self.app.job_progress(value)
 
     def _progress(self, text):
         if self.job is None:
@@ -704,6 +858,13 @@ class MainWindow(QMainWindow):
                     item.status, item.error = "Failed", message
         if self.cfg.get("remember_recent", True):
             self.cfg["recent_activity"] = remember(self.cfg.get("recent_activity", []), title(self.action), self.items)
+            if self.undo_record:
+                self.undo_id = self.cfg["recent_activity"][0]["id"]
+                try:
+                    self.history.save(self.undo_id, self.undo_record)
+                except OSError:
+                    engine.log.exception("Could not save undo data")
+            self.history.keep_only(r["id"] for r in self.cfg["recent_activity"])
         self.app.save()
         self._show_results()
         self.app.job_finished(any(i.status == "Failed" for i in self.items))
@@ -711,6 +872,45 @@ class MainWindow(QMainWindow):
     # ----- results -------------------------------------------------------- #
     def outputs(self):
         return [Path(p) for p in dict.fromkeys(str(p) for i in self.items for p in i.outputs) if Path(p).exists()]
+
+    def undo_last(self):
+        if self.job is None and self.undo_record and self._undo(self.undo_record, self.undo_id):
+            self.undo_record = None
+            sources = [i.source for i in self.items if i.source.exists()]
+            self.start_over()
+            if sources:
+                self.open_paths(sources)
+
+    def _undo(self, record, key):
+        """Put things back. Returns True when nothing is left to undo."""
+        changed = undo.edited_since(record)
+        if changed:
+            text = tr("These files were changed after DropFlow made them. Move them to the Recycle Bin anyway?")
+            if QMessageBox.question(self, "DropFlow", text + "\n\n" + "\n".join(changed[:10])) != QMessageBox.Yes:
+                return False
+        try:
+            count, failed = undo.run(record, move_to_bin)
+        except OSError as exc:
+            self.tell(tr("Nothing was undone.") + "\n\n" + str(exc))
+            return False
+        if failed:
+            self.tell(tr("These files could not be moved to the Recycle Bin. They may be open in another program.") + "\n\n" + "\n".join(failed[:10]))
+            return False
+        self.history.drop(key)
+        for item in self.cfg.get("recent_activity", []):
+            if key and item["id"] == key:
+                item["status"], item["outputs"] = "undone", []
+        self.app.save()
+        return True
+
+    def continue_with_result(self):
+        """Use the new files as the next input, without dropping them again."""
+        paths = []
+        for path in self.outputs():
+            inside = sorted((p for p in path.iterdir() if p.is_file()), key=engine.natural_key) if path.is_dir() else []
+            paths += inside or [path]
+        self.start_over()
+        self.open_paths(paths)
 
     def _show_results(self):
         page = Page()
@@ -753,14 +953,22 @@ class MainWindow(QMainWindow):
             text.setTextInteractionFlags(Qt.TextSelectableByMouse)
             scroll.body.addWidget(card(text))
         scroll.body.addStretch(1)
-        buttons = [button(tr("Convert something else"), self.start_over, "quiet"), None]
+        buttons = [button(tr("New"), self.start_over, "quiet")]
+        if self.undo_record:
+            page.undo = button(tr("Undo"), self.undo_last, "quiet")
+            page.undo.setToolTip(tr("Puts the old names back.") if self.undo_record["kind"] == "rename"
+                                 else tr("Moves the new files to the Recycle Bin. Your originals stay."))
+            page.undo.setIcon(theme.icon("undo", self.tokens["fg"], 18))
+            QShortcut(QKeySequence.Undo, page, self.undo_last)
+            buttons.append(page.undo)
+        buttons.append(None)
         clips = "\n".join(i.clipboard for i in self.items if i.clipboard)
         if clips:
             copy = button(tr("Copy text"), lambda: None)
             copy.clicked.connect(lambda: (QApplication.clipboard().setText(clips), copy.setText(tr("Copied"))))
             buttons.append(copy)
         if outputs:
-            buttons += [button(tr("Send to phone"), lambda: self.send_to_phone(outputs)),
+            buttons += [button(tr("Continue with result"), self.continue_with_result), button(tr("Send to phone"), lambda: self.send_to_phone(outputs)),
                         button(tr("Open folder"), partial(engine.reveal, outputs[0]), "" if failed else "primary")]
         if failed or (stopped and not outputs):
             again = (lambda: self.start(self.action, self.options, retry=True)) if failed else self.back_to_actions
@@ -796,7 +1004,7 @@ class MainWindow(QMainWindow):
                 when = datetime.fromisoformat(record["at"]).astimezone().strftime("%d/%m · %H:%M")
             except ValueError:
                 when = ""
-            status = record["status"].replace("failed", tr("Failed")).replace("cancelled", tr("Cancelled"))
+            status = record["status"].replace("failed", tr("Failed")).replace("cancelled", tr("Cancelled")).replace("undone", tr("Undone"))
             text = QVBoxLayout()
             text.setSpacing(2)
             text.addWidget(label(tr(record["action"]), "h2"))
@@ -805,22 +1013,37 @@ class MainWindow(QMainWindow):
             again, folder = button(tr("Use files again"), partial(self._reuse, record), "quiet"), button(tr("Open folder"), partial(self._recent_folder, record))
             again.setEnabled(bool(record["sources"]) and record["complete_inputs"])
             folder.setEnabled(bool(record["outputs"]))
-            line = row(text, again, folder, spacing=8)
+            back = [button(tr("Undo"), partial(self._undo_recent, record), "quiet")] if self.history.load(record["id"]) else []
+            line = row(text, *back, again, folder, spacing=8)
             grow(line, 0)
             scroll.body.addWidget(card(line))
         scroll.body.addStretch(1)
 
     def _clear_recent(self):
         self.cfg["recent_activity"] = []
+        self.history.keep_only([])
         self.app.save()
         self._fill_recent()
 
+    def _undo_recent(self, record):
+        if self.job is not None:
+            self.tell(tr("Finish or cancel the current job first."))
+            return
+        saved = self.history.load(record["id"])
+        if saved and self._undo(saved, record["id"]):
+            if record["id"] == self.undo_id:  # its result page is out of date
+                self.undo_record = None
+                self.start_over()
+            QTimer.singleShot(0, self._fill_recent)
+
     def _reuse(self, record):
         paths, missing = existing_inputs(record)
+        if missing and (self.history.load(record["id"]) or {}).get("kind") == "rename":
+            paths, missing = existing_inputs({**record, "sources": record["outputs"]})
         if missing or not paths:
             self.tell(tr("Those files have been moved or deleted."))
             return
-        if self.job is None and not isinstance(self.flow, OrganizerPage):
+        if self.job is None and not hasattr(self.flow, "add_paths"):
             self.start_over()
         self.open_paths(paths)
 

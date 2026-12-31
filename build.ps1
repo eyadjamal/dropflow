@@ -3,7 +3,7 @@
 param([switch]$InstallerOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$Version = '4.0.1'
+$Version = '4.1.0'
 $Python = '.venv\Scripts\python.exe'
 function Check($Text) { if ($LASTEXITCODE) { throw $Text } }
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.1.0
+
+### New
+
+- Watermark for PDFs and images: any text, live preview, four positions, size, strength and color. Each page is measured by itself.
+- Phone scanner: photograph several sheets, accept or retake each one, then get one clean PDF. Corners can be adjusted on the computer. Photos already on the computer work too.
+- Combine Word, Excel, PowerPoint, text, images and PDFs into one PDF.
+- Bulk rename with numbers, photo dates or word replacement, and a preview of every name.
+- Undo after a job, with Ctrl+Z or later from Recent. New files go to the Recycle Bin.
+- Mini mode: a small drop square above other windows.
+
+### Improved
+
+- Chosen files appear as thumbnails with size and page count. Drag to reorder, or remove one.
+- "Continue with result" uses the new files as the next input.
+- The window opens where you left it.
+- Sliders fill from the correct side in Arabic, and drop-down lists show an arrow.
+
 ## 4.0.1
 
 - New app icon, with a simplified version for the taskbar and tray.

@@ -75,6 +75,31 @@ def run():
                 assert bool(style(int(window.winId()), -20) & 0x8) == wanted
             window.deleteLater()
 
+        def new_tools():
+            from PySide6.QtWidgets import QApplication
+            from PySide6.QtCore import QFile
+            QApplication.instance() or QApplication([])
+            import undo
+            import watermark
+            document = engine.act_images_to_pdf([folder / "a.png"], {}, context).outputs[0]
+            marked = watermark.watermark_files([document, folder / "a.png"], {"text": "مسودة Draft"}, context).outputs
+            engine.act_scan_to_pdf([folder / "a.png"], {}, context)
+            pairs = [(marked[1], marked[1].with_name("تجربة 01.png"))]
+            engine.act_rename([], {"_rename": pairs}, context)
+            assert undo.run(undo.record_rename(pairs), None) == (1, []) and marked[1].exists()
+            record = undo.record_outputs([folder / "a.png"], [marked[0]])
+            assert undo.run(record, lambda p: QFile.moveToTrash(str(p)))[0] == 1 and not marked[0].exists()
+
+        def mini():
+            from PySide6.QtWidgets import QApplication
+            from types import SimpleNamespace
+            from dropflow_ui.mini import MiniWindow
+            QApplication.instance() or QApplication([])
+            window = MiniWindow(SimpleNamespace(cfg=engine.load_config()))
+            window.place()
+            assert not window.grab().isNull()
+            window.deleteLater()
+
         def ffmpeg():
             assert engine._run_hidden([engine._find_ffmpeg(), "-version"]).returncode == 0
 
@@ -82,6 +107,8 @@ def run():
         check("send to phone", phone)
         check("receive from phone", receive)
         check("compression preview", preview)
+        check("watermark, scan, rename and undo", new_tools)
+        check("mini mode", mini)
         if sys.platform == "win32":
             check("stay on top", on_top)
         check("FFmpeg", ffmpeg)
