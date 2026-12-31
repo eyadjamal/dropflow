@@ -77,7 +77,6 @@ def run():
 
         def new_tools():
             from PySide6.QtWidgets import QApplication
-            from PySide6.QtCore import QFile
             QApplication.instance() or QApplication([])
             import undo
             import watermark
@@ -88,7 +87,7 @@ def run():
             engine.act_rename([], {"_rename": pairs}, context)
             assert undo.run(undo.record_rename(pairs), None) == (1, []) and marked[1].exists()
             record = undo.record_outputs([folder / "a.png"], [marked[0]])
-            assert undo.run(record, lambda p: QFile.moveToTrash(str(p)))[0] == 1 and not marked[0].exists()
+            assert undo.run(record, lambda p: Path(p).unlink() or True)[0] == 1 and not marked[0].exists()
 
         def mini():
             from PySide6.QtWidgets import QApplication
